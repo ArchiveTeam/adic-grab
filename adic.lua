@@ -212,7 +212,7 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
   local urls = {}
   local html = nil
 
-  if abortgrab then
+  if abortgrab or context["empty"] then
     return {}
   end
 
@@ -814,24 +814,21 @@ wget.callbacks.write_to_warc = function(url, http_stat)
       if type(list) ~= "table" then
         return false
       end
-      if #list == 0 and type(info) == "table" and info["totalCount"] == 0 then
-        abort_item()
-        return false
-      end
       local row = list[1]
-      if type(row) ~= "table" or row["ukey"] ~= tonumber(item_value) then
+      if #list == 0 and type(info) == "table" and info["totalCount"] == 0 then
+        context["empty"] = true
+      elseif type(row) ~= "table" or row["ukey"] ~= tonumber(item_value) then
         return false
-      end
-      local kind = row[field .. "Type"]
-      if field == "ad" then
-        if not string.match(tostring(kind), "^[A-Z]$") then
+      elseif field == "ad" then
+        local ad_type = row["adType"]
+        if not string.match(tostring(ad_type), "^[A-Z]$") then
           return false
         end
-        if string.match(kind, "^[COPRTWX]$")
+        if string.match(ad_type, "^[COPRTWX]$")
           and not string.match(tostring(row["oid"]), "^@[0-9]+|[0-9]+|[0-9]+$") then
           return false
         end
-      elseif kind ~= "JC" then
+      elseif row["articleType"] ~= "JC" then
         return false
       end
     end
@@ -844,12 +841,10 @@ wget.callbacks.write_to_warc = function(url, http_stat)
       if not results then
         return false
       end
-      if string.match(html, "%.pagination%(0,") then
-        abort_item()
-        return false
-      end
       local ukey = string.match(results, "href=\"/lit/[a-z]+/show%.do%?ukey=([0-9]+)[&\"]")
-      if ukey ~= item_value then
+      if not ukey and string.match(html, "%.pagination%(0,") then
+        context["empty"] = true
+      elseif ukey ~= item_value then
         return false
       end
     elseif string.match(current_url, "/lit/journal/show%.") then
